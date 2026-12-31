@@ -61,29 +61,42 @@ function buildBackground() {
   b.fillStyle = glow; b.fillRect(0, horizon - H * 0.12, W, H * 0.12);
 }
 
-function buildText() {
-  const c = mk(W, H), x = c.getContext("2d");
-  const fs = Math.min(W / 8.5, H / 6);
-  x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle";
-  x.font = `900 ${fs}px Georgia, 'Times New Roman', serif`;
-  x.fillText(GREETING[0], W / 2, H * 0.4 - fs * 0.55);
-  x.font = `900 ${fs * 1.5}px Georgia, 'Times New Roman', serif`;
-  x.fillText(GREETING[1], W / 2, H * 0.4 + fs * 0.75);
-  const d = x.getImageData(0, 0, W, H).data, step = Math.max(3, Math.round(W / 260));
-  textPts = [];
-  for (let y = 0; y < H; y += step) for (let xx = 0; xx < W; xx += step)
-    if (d[(y * W + xx) * 4 + 3] > 128) textPts.push({ x: xx, y: y + horizon - H * 0.64 - H * 0.36 + H * 0.0 });
-  // text center vertically in the *final* view: view top (world) = 0 at end of tilt
-  textPts.forEach((p) => { p.y = p.y - (horizon - H * 0.64 - H * 0.36) + M * 0.0 + 0; });
+// Fit both lines inside the screen on any aspect ratio (phones, tablets, desktop)
+function textLayout() {
+  const fam = "Georgia, 'Times New Roman', serif";
+  ctx.save();
+  ctx.font = `900 100px ${fam}`;
+  const w1 = ctx.measureText(GREETING[0]).width, w2 = ctx.measureText(GREETING[1]).width * 1.5;
+  ctx.restore();
+  const fs = Math.min((W * 0.9) / Math.max(w1, w2) * 100, H / 6.5);
+  const cy = H * (W < H ? 0.36 : 0.4);
+  return { fs, fam, y1: cy - fs * 0.55, y2: cy + fs * 0.8 };
 }
 
+function drawGreeting(x, L, dy) {
+  x.textAlign = "center"; x.textBaseline = "middle";
+  x.font = `900 ${L.fs}px ${L.fam}`; x.fillText(GREETING[0], W / 2, L.y1 + dy);
+  x.font = `900 ${L.fs * 1.5}px ${L.fam}`; x.fillText(GREETING[1], W / 2, L.y2 + dy);
+}
+
+function buildText() {
+  const c = mk(W, H), x = c.getContext("2d");
+  x.fillStyle = "#fff";
+  drawGreeting(x, textLayout(), 0);
+  const d = x.getImageData(0, 0, W, H).data;
+  const step = Math.max(2, Math.round(Math.min(W, 1000) / 220));   // denser on small screens
+  textPts = [];
+  for (let y = 0; y < H; y += step)
+    for (let xx = 0; xx < W; xx += step)
+      if (d[(y * W + xx) * 4 + 3] > 128) textPts.push({ x: xx, y });
+}
 // ---------- effects ----------
 function launch(x, color, targetY, opts = {}) {
   fireworks.push({ x, y: horizon - 2, vy: -rnd(7, 9) * (H / 800), ty: targetY, color, opts, trail: [] });
 }
 
 function burst(x, y, color, opts = {}) {
-  const n = opts.n || 90, ring = Math.random() < 0.5, sp = (opts.speed || rnd(2.6, 4.2)) * (H / 800);
+  const n = Math.round((opts.n || 90) * (W < 600 ? 0.7 : 1)), ring = Math.random() < 0.5, sp = (opts.speed || rnd(2.6, 4.2)) * (H / 800);
   const col2 = COLORS[(Math.random() * 5) | 0];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2, s = ring ? sp : sp * Math.sqrt(Math.random());
@@ -103,7 +116,7 @@ function formText(cx, cy) {
 }
 
 function spawnConfetti() {
-  for (let i = 0; i < 160; i++)
+  for (let i = 0; i < (W < 600 ? 80 : 160); i++)
     confetti.push({ x: rnd(0, W), y: rnd(-H * 0.6, -10) + 0, vx: rnd(-0.3, 0.3), vy: rnd(0.6, 1.6) * (H / 800),
       s: rnd(4, 8), r: rnd(0, 6), vr: rnd(-0.1, 0.1), c: COLORS[(Math.random() * 5) | 0], sw: rnd(0, 6) });
 }
@@ -208,10 +221,8 @@ function frame(now) {
   if (formed && t > 5.8) {
     const a = ease((t - 5.8) / 1.5) * fade;
     ctx.save(); ctx.globalAlpha = a * (0.12 + 0.08 * Math.sin(t * 4)); ctx.shadowColor = "#ffb938"; ctx.shadowBlur = 40;
-    ctx.fillStyle = "#ffd86a"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const fs = Math.min(W / 8.5, H / 6);
-    ctx.font = `900 ${fs}px Georgia, serif`; ctx.fillText(GREETING[0], W / 2, H * 0.4 - fs * 0.55 + oy + M * 0);
-    ctx.font = `900 ${fs * 1.5}px Georgia, serif`; ctx.fillText(GREETING[1], W / 2, H * 0.4 + fs * 0.75 + oy + M * 0);
+    ctx.fillStyle = "#ffd86a";
+    drawGreeting(ctx, textLayout(), oy);
     ctx.restore();
   }
 
